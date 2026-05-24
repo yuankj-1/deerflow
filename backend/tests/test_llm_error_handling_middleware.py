@@ -437,3 +437,80 @@ async def test_async_circuit_breaker_trips_and_recovers(monkeypatch: pytest.Monk
     assert result.content == "Success"
     assert middleware._circuit_failure_count == 0  # RESET
     assert middleware._check_circuit() is False
+
+
+class _StreamChunkTimeoutError(Exception):
+    """Local stand-in for langchain_openai's StreamChunkTimeoutError —
+    matched by class name, no langchain-openai import needed (mirrors
+    how this file already stubs httpx.ReadError / RemoteProtocolError).
+    """
+
+
+_StreamChunkTimeoutError.__name__ = "StreamChunkTimeoutError"
+
+
+def test_classify_error_stream_chunk_timeout_is_retriable() -> None:
+    """StreamChunkTimeoutError must be classified as transient/retriable."""
+    middleware = _build_middleware()
+    exc = _StreamChunkTimeoutError("No streaming chunk received for 120.0s (model=mimo-v2.5, chunks_received=58).")
+    exc.__class__.__name__ = "StreamChunkTimeoutError"
+    retriable, reason = middleware._classify_error(exc)
+    assert retriable is True
+    assert reason == "transient"
+
+
+def test_sync_stream_chunk_timeout_triggers_retry_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sync handler raising StreamChunkTimeoutError exhausts the retry budget."""
+    middleware = _build_middleware(
+        retry_max_attempts=3,
+        retry_base_delay_ms=10,
+        retry_cap_delay_ms=10,
+    )
+    attempts = 0
+    waits: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda d: waits.append(d))
+
+    def handler(_request) -> AIMessage:
+        nonlocal attempts
+        attempts += 1
+        raise _StreamChunkTimeoutError("No streaming chunk received for 120.0s")
+
+    result = middleware.wrap_model_call(SimpleNamespace(), handler)
+
+    assert isinstance(result, AIMessage)
+    assert "temporarily unavailable" in result.content
+    assert attempts == 3
+    assert len(waits) == 2  # 2 sleeps between 3 attempts
+
+
+@pytest.mark.anyio
+async def test_async_stream_chunk_timeout_triggers_retry_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Async handler raising StreamChunkTimeoutError exhausts the retry budget."""
+    middleware = _build_middleware(
+        retry_max_attempts=3,
+        retry_base_delay_ms=10,
+        retry_cap_delay_ms=10,
+    )
+    attempts = 0
+    waits: list[float] = []
+
+    async def fake_sleep(d: float) -> None:
+        waits.append(d)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    async def handler(_request) -> AIMessage:
+        nonlocal attempts
+        attempts += 1
+        raise _StreamChunkTimeoutError("No streaming chunk received for 120.0s")
+
+    result = await middleware.awrap_model_call(SimpleNamespace(), handler)
+
+    assert isinstance(result, AIMessage)
+    assert "temporarily unavailable" in result.content
+    assert attempts == 3
+    assert len(waits) == 2

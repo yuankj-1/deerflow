@@ -372,3 +372,34 @@ def test_warm_enabled_skills_cache_logs_on_timeout(monkeypatch, caplog):
 
     assert warmed is False
     assert "Timed out waiting" in caplog.text
+
+
+def test_system_prompt_template_contains_long_form_chunking_rule():
+    """The Long-Form Output Chunking rule must remain in the system prompt
+    template so the planner instructs the model to split oversized
+    write_file calls and avoid mid-stream chunk-gap timeouts.
+    """
+    template = prompt_module.SYSTEM_PROMPT_TEMPLATE
+    assert "Long-Form Output Chunking" in template
+    assert "3000 words" in template
+    assert "append=True" in template
+
+
+def test_system_prompt_template_preserves_placeholders():
+    """Ensure the chunking-rule edit didn't drop any f-string placeholder
+    consumed by apply_prompt_template(). A missing placeholder would
+    crash prompt rendering at runtime.
+    """
+    template = prompt_module.SYSTEM_PROMPT_TEMPLATE
+    for ph in (
+        "{agent_name}",
+        "{soul}",
+        "{self_update_section}",
+        "{subagent_thinking}",
+        "{skills_section}",
+        "{deferred_tools_section}",
+        "{subagent_section}",
+        "{acp_section}",
+        "{subagent_reminder}",
+    ):
+        assert ph in template, f"placeholder {ph} accidentally removed"

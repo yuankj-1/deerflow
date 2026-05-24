@@ -1681,6 +1681,15 @@ def write_file_tool(
 ) -> str:
     """Write text content to a file. By default this overwrites the target file; set append to true to add content to the end without replacing existing content.
 
+    LONG-CONTENT POLICY:
+    When the report or document exceeds 3000 words, you MUST split it into
+    multiple write_file calls instead of a single oversized call:
+      1. First call: pass the opening section with append=False (creates the file).
+      2. Subsequent calls: pass the next section with append=True.
+      3. Keep each individual call's `content` under 2500 words.
+    This avoids LLM streaming chunk-gap timeouts when serializing very large
+    tool-call JSON arguments.
+
     Args:
         description: Explain why you are writing to this file in short words. ALWAYS PROVIDE THIS PARAMETER FIRST.
         path: The **absolute** path to the file to write to. ALWAYS PROVIDE THIS PARAMETER SECOND.
