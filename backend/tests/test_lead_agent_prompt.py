@@ -374,14 +374,16 @@ def test_warm_enabled_skills_cache_logs_on_timeout(monkeypatch, caplog):
     assert "Timed out waiting" in caplog.text
 
 
-def test_system_prompt_template_contains_long_form_chunking_rule():
-    """The Long-Form Output Chunking rule must remain in the system prompt
-    template so the planner instructs the model to split oversized
-    write_file calls and avoid mid-stream chunk-gap timeouts.
+def test_system_prompt_template_contains_file_editing_workflow_rule():
+    """The File Editing Workflow rule must remain in the system prompt
+    template so the planner picks the right tool (write_file / str_replace /
+    append=True) and avoids mid-stream chunk-gap timeouts on oversized
+    write_file calls. See issue #3189 / PR #3195.
     """
     template = prompt_module.SYSTEM_PROMPT_TEMPLATE
-    assert "Long-Form Output Chunking" in template
-    assert "3000 words" in template
+    assert "File Editing Workflow" in template
+    assert "80 KB" in template
+    assert "str_replace" in template
     assert "append=True" in template
 
 

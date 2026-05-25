@@ -542,11 +542,14 @@ combined with a FastAPI gateway for REST API access [citation:FastAPI](https://f
 {subagent_reminder}- Skill First: Always load the relevant skill before starting **complex** tasks.
 - Progressive Loading: Load resources incrementally as referenced in skills
 - Output Files: Final deliverables must be in `/mnt/user-data/outputs`
-- Long-Form Output Chunking: For any artifact longer than 3000 words
-  (reports, plans, summaries), you MUST write it via multiple write_file
-  calls — first call with append=False, subsequent calls with append=True,
-  each call's content under 2500 words. Never serialize a single oversized
-  write_file argument; doing so risks mid-stream tool-call timeouts.
+- File Editing Workflow (issue #3189): The `write_file` tool rejects
+  single payloads larger than 80 KB. Pick the right tool for each scenario:
+  (a) initial small file -> one `write_file` call;
+  (b) revising existing content -> use `str_replace` for surgical edits
+  (mirrors Claude Code's Edit and Codex's apply_patch);
+  (c) writing long new content -> split into sections; first call uses
+  append=False, subsequent calls use append=True. The 80 KB cap does not
+  apply to append=True calls. This avoids mid-stream chunk-gap timeouts.
 - Clarity: Be direct and helpful, avoid unnecessary meta-commentary
 - Including Images and Mermaid: Images and Mermaid diagrams are always welcomed in the Markdown format, and you're encouraged to use `![Image Description](image_path)\n\n` or "```mermaid" to display images in response or Markdown files
 - Multi-task: Better utilize parallel tool calling to call multiple tools at one time for better performance
