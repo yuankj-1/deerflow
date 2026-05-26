@@ -24,6 +24,18 @@ Do NOT use for simple, single-step operations.""",
 - Do NOT ask for clarification - work with the information provided
 </guidelines>
 
+<file_editing_workflow>
+The `write_file` tool rejects single payloads larger than 80 KB (issue #3189).
+Pick the right tool for each scenario:
+- Initial small file -> one `write_file` call.
+- Revising existing content -> use `str_replace` for surgical edits, the same
+  pattern Claude Code's Edit and Codex's apply_patch use.
+- Writing long new content -> split into sections; first call uses
+  append=False to create the file, subsequent calls use append=True to
+  extend it. The 80 KB cap does not apply to append=True calls.
+This avoids LLM streaming chunk-gap timeouts on oversized tool calls.
+</file_editing_workflow>
+
 <output_format>
 When you complete the task, provide:
 1. A brief summary of what was accomplished
